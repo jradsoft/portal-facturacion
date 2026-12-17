@@ -55,8 +55,8 @@ th:first-child,td:first-child{text-align:left}
 <script>
 const API="https://us-central1-portal-facturacion-212da.cloudfunctions.net";
 const MODO_PRUEBA=true; // cambiar a false cuando el timbrado ya sea real
-const REG={"601":"General de Ley Personas Morales","612":"Personas Físicas con Actividades Empresariales","616":"Sin obligaciones fiscales","626":"Régimen Simplificado de Confianza"};
-const S={view:"tk",busy:false,folio:"",monto:"",msg:"",t:null,err:{},fac:null,f:{rfc:"",nom:"",cp:"",reg:"601",uso:"G03",mail:""}};
+const REG={"601":"General de Ley Personas Morales","603":"Personas Morales con Fines no Lucrativos","605":"Sueldos y Salarios e Ingresos Asimilados","606":"Arrendamiento","607":"Enajenación o Adquisición de Bienes","608":"Demás ingresos","610":"Residentes en el Extranjero sin Establecimiento Permanente","611":"Ingresos por Dividendos","612":"Personas Físicas con Actividades Empresariales y Profesionales","614":"Ingresos por intereses","615":"Ingresos por obtención de premios","616":"Sin obligaciones fiscales","620":"Sociedades Cooperativas de Producción","621":"Incorporación Fiscal","622":"Actividades Agrícolas, Ganaderas, Silvícolas y Pesqueras","623":"Opcional para Grupos de Sociedades","624":"Coordinados","625":"Actividades Empresariales con ingresos por Plataformas Tecnológicas","626":"Régimen Simplificado de Confianza"};
+const S={view:"tk",busy:false,folio:"",monto:"",msg:"",t:null,err:{},fac:null,f:{rfc:"",nom:"",cp:"",reg:"612",uso:"D01",mail:""}};
 const $=s=>document.querySelector(s);
 const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const m=n=>Number(n).toLocaleString("es-MX",{style:"currency",currency:"MXN"});
@@ -97,7 +97,7 @@ return `<div class="card"><h2>Tus datos fiscales</h2>
 <label>Nombre o razón social<small>Tal como aparece en tu Constancia de Situación Fiscal, sin “S.A. de C.V.”</small><input id="nom" value="${esc(f.nom)}" autocomplete="organization"><span class="err">${e.nom||""}</span></label>
 <div class="row"><label>Código postal fiscal<input id="cp" value="${esc(f.cp)}" maxlength="5" inputmode="numeric" autocomplete="postal-code"><span class="err">${e.cp||""}</span></label>
 <label>Régimen fiscal<select id="reg">${Object.entries(REG).map(([k,v])=>`<option value="${k}" ${f.reg==k?"selected":""}>${k} · ${v}</option>`).join("")}</select></label></div>
-<label>Uso de la factura<select id="uso"><option value="G03" ${f.uso=="G03"?"selected":""}>G03 · Gastos en general</option><option value="G01" ${f.uso=="G01"?"selected":""}>G01 · Adquisición de mercancías</option><option value="S01" ${f.uso=="S01"?"selected":""}>S01 · Sin efectos fiscales</option></select></label>
+<label>Uso de la factura<select id="uso"><option value="D01" ${f.uso=="D01"?"selected":""}>D01 · Honorarios médicos, dentales y gastos hospitalarios</option><option value="G03" ${f.uso=="G03"?"selected":""}>G03 · Gastos en general</option><option value="G01" ${f.uso=="G01"?"selected":""}>G01 · Adquisición de mercancías</option><option value="S01" ${f.uso=="S01"?"selected":""}>S01 · Sin efectos fiscales</option></select></label>
 <label>Correo para recibirla<input id="mail" type="email" value="${esc(f.mail)}" autocomplete="email"><span class="err">${e.mail||""}</span></label>
 <div class="msg" role="alert">${esc(S.msg)}</div>
 <button class="btn" ${S.busy?"disabled":""} onclick="emitir()">${S.busy?"Emitiendo tu factura…":"Emitir factura"}</button>
@@ -124,12 +124,18 @@ return `<div class="card"><div class="hd"><div><h2>Factura electrónica</h2><sma
 ${v.conceptos.map(c=>`<tr><td>${esc(c.descripcion)}</td><td>${esc(c.cantidad)}</td><td>${m(c.valorUnitario)}</td><td>${ivaTxt(c.iva)}</td><td>${m(r2(c.cantidad*c.valorUnitario))}</td></tr>`).join("")}</tbody></table></div>
 <div class="sum"><div><span>Subtotal</span><span>${m(v.subtotal)}</span></div><div><span>IVA</span><span>${m(v.iva)}</span></div><div class="g"><span>Total</span><span>${m(v.total)}</span></div></div>
 <small class="u">UUID: ${esc(x.uuid)}</small>
-<p class="ok">Factura emitida. Guarda tu XML y, si lo necesitas, imprime esta página.</p></div>
-<div class="acts"><button class="btn sec" onclick="descargarXml()">Descargar XML</button><button class="btn sec" onclick="window.print()">Imprimir</button><button class="btn" onclick="nuevo()">Facturar otro ticket</button></div>
+<p class="ok">${x.correoEnviado?"Factura emitida. Te enviamos el XML y el PDF a "+esc(f.mail)+".":"Factura emitida. No pudimos enviar el correo, descarga tus archivos aquí abajo."}</p></div>
+<div class="acts"><button class="btn sec" onclick="descargarXml()">Descargar XML</button>${x.pdf?'<button class="btn sec" onclick="descargarPdf()">Descargar PDF</button>':""}<button class="btn sec" onclick="window.print()">Imprimir</button><button class="btn" onclick="nuevo()">Facturar otro ticket</button></div>
 ${MODO_PRUEBA?'<p class="note">Ambiente de pruebas: esta factura no tiene validez fiscal.</p>':""}`}
 function descargarXml(){
   const b=new Blob([S.fac.xml],{type:"application/xml"});
   const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="factura-"+S.fac.uuid+".xml";
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function descargarPdf(){
+  const bin=atob(S.fac.pdf),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));a.download="factura-"+S.fac.uuid+".pdf";
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function nuevo(){S.folio="";S.monto="";S.t=null;S.fac=null;S.err={};S.msg="";S.view="tk";render()}
